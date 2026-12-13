@@ -22,7 +22,8 @@ from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 
-from .const import DOMAIN as PHYN_DOMAIN, LOGGER
+from .const import DOMAIN as PHYN_DOMAIN, LOGGER, CONF_LOCAL_DEVICE, CONF_LOCAL_HOST
+from .telemetry import setup_telemetry
 
 
 from .devices.pc import PhynClassicDevice
@@ -58,6 +59,7 @@ class PhynDataUpdateCoordinator(DataUpdateCoordinator[None]):
             LOGGER,
             name=f"{PHYN_DOMAIN}-coordinator",
             update_interval=update_interval,
+            config_entry=config_entry,
         )
     
     def add_device(self, home_id: str, device_id: str, product_code: str, home_name: str = "") -> None:
@@ -235,3 +237,9 @@ class PhynDataUpdateCoordinator(DataUpdateCoordinator[None]):
         """Setup devices."""
         for device in self._devices:
             await device.async_setup()
+            if isinstance(device, (PhynPlusDevice, PhynClassicDevice)):
+                options = self.config_entry.options
+                host = None
+                if isinstance(device, PhynPlusDevice) and options.get(CONF_LOCAL_DEVICE) == device.id:
+                    host = options.get(CONF_LOCAL_HOST)
+                await setup_telemetry(device, host)

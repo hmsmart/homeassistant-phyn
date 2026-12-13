@@ -35,11 +35,16 @@
     }
   },
   "options": {
+    "error": {
+      "wrong_device": "This Phyn Plus is not selected for this account.",
+      "invalid_host": "Enter a reachable Phyn Plus private IPv4 address or leave blank to disable local readings."
+    },
     "step": {
       "init": {
-        "title": "Phyn Alert Options",
-        "description": "Choose which alert types should be suppressed and never fire a Home Assistant event.",
+        "title": "Phyn settings",
+        "description": "Enter a Phyn Plus address for read-only local readings. Leave it blank to disable polling. Suppressed alerts do not fire Home Assistant events.",
         "data": {
+          "local_host": "Local Phyn Plus IPv4 address",
           "excluded_alert_types": "Suppress these alert types"
         }
       }

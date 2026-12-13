@@ -88,6 +88,27 @@ class PhynEntity(Entity):
             # Fallback for older device structure that exposes async_add_listener directly
             self.async_on_remove(self._device.async_add_listener(self.async_write_ha_state))  # type: ignore[attr-defined]
 
+class LiveSensor(PhynEntity, SensorEntity):
+    """Share a local coordinator only for the four live Plus readings."""
+
+    local_field: str
+
+    @property
+    def local_value(self):
+        read = getattr(self._device, "local_reading", None)
+        return read(self.local_field) if read else None
+
+    @property
+    def available(self) -> bool:
+        return super().available or self.local_value is not None
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        local = getattr(self._device, "local_coordinator", None)
+        if local is not None:
+            self.async_on_remove(local.async_add_listener(self.async_write_ha_state))
+
+
 class PhynAlertSensor(PhynEntity, BinarySensorEntity):
     """Alert sensor"""
     _attr_device_class = BinarySensorDeviceClass.PROBLEM
@@ -269,12 +290,14 @@ class PhynHumiditySensor(PhynEntity, SensorEntity):
             return None
         return round(self._device.humidity, 1)
 
-class PhynPressureSensor(PhynEntity, SensorEntity):
+class PhynPressureSensor(LiveSensor):
     """Monitors the water pressure."""
 
     _attr_device_class = SensorDeviceClass.PRESSURE
     _attr_native_unit_of_measurement = UnitOfPressure.PSI
     _attr_state_class: SensorStateClass = SensorStateClass.MEASUREMENT
+
+    local_field = "pressure"
 
     def __init__(
         self,
@@ -291,18 +314,22 @@ class PhynPressureSensor(PhynEntity, SensorEntity):
     @property
     def native_value(self) -> float | None:
         """Return the current water pressure."""
+        if (local := self.local_value) is not None:
+            return round(local, 1)
         if self._device_property is not None and hasattr(self._device, self._device_property):
             return getattr(self._device, self._device_property)
         if not hasattr(self._device, "current_psi") or self._device.current_psi is None:
             return None
         return round(self._device.current_psi, 1)
 
-class PhynTemperatureSensor(PhynEntity, SensorEntity):
+class PhynTemperatureSensor(LiveSensor):
     """Monitors the temperature."""
 
     _attr_device_class = SensorDeviceClass.TEMPERATURE
     _attr_native_unit_of_measurement = UnitOfTemperature.FAHRENHEIT
     _attr_state_class: SensorStateClass = SensorStateClass.MEASUREMENT
+
+    local_field = "temperature"
 
     def __init__(
         self,
@@ -319,6 +346,8 @@ class PhynTemperatureSensor(PhynEntity, SensorEntity):
     @property
     def native_value(self) -> float | None:
         """Return the current temperature."""
+        if (local := self.local_value) is not None:
+            return round(local, 1)
         if self._device_property is not None and hasattr(self._device, self._device_property):
             return getattr(self._device, self._device_property)
         if not hasattr(self._device, "temperature") or self._device.temperature is None:

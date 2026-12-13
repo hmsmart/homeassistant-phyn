@@ -19,7 +19,7 @@ from homeassistant.components.valve import (
 )
 from homeassistant.const import UnitOfVolume, UnitOfVolumeFlowRate
 
-from .base import PhynEntity, PhynSwitchEntity, WATER_ICON
+from .base import LiveSensor, PhynEntity, PhynSwitchEntity, WATER_ICON
 
 if TYPE_CHECKING:
     from ..devices.pp import PhynPlusDevice
@@ -81,7 +81,7 @@ class PhynAwayModeSwitch(PhynSwitchEntity):
         return "mdi:home-circle"
 
 
-class PhynFlowState(PhynEntity, SensorEntity):
+class PhynFlowState(LiveSensor):
     """Flow State for Water Sensor"""
     _attr_icon = WATER_ICON
     #_attr_native_unit_of_measurement = UnitOfVolume.GALLONS
@@ -90,6 +90,8 @@ class PhynFlowState(PhynEntity, SensorEntity):
 
     _device: PhynPlusDevice
 
+    local_field = "flow_state"
+
     def __init__(self, device: PhynPlusDevice) -> None:
         """Initialize the daily water usage sensor."""
         super().__init__("water_flow_state", "Water Flowing", device)
@@ -97,6 +99,8 @@ class PhynFlowState(PhynEntity, SensorEntity):
 
     @property
     def native_value(self) -> str | None:
+        if (local := self.local_value) is not None:
+            return local
         if "flow_state" in self._device._rt_device_state:
             return self._device._rt_device_state['flow_state']['v']
         return None
@@ -196,7 +200,7 @@ class PhynConsumptionSensor(PhynEntity, SensorEntity):
         return self._device.consumption
 
 
-class PhynCurrentFlowRateSensor(PhynEntity, SensorEntity):
+class PhynCurrentFlowRateSensor(LiveSensor):
     """Monitors the current water flow rate."""
 
     _attr_state_class: SensorStateClass = SensorStateClass.MEASUREMENT
@@ -204,6 +208,8 @@ class PhynCurrentFlowRateSensor(PhynEntity, SensorEntity):
     _attr_native_unit_of_measurement = UnitOfVolumeFlowRate.GALLONS_PER_MINUTE
 
     _device: PhynPlusDevice
+
+    local_field = "flow"
 
     def __init__(self, device: PhynPlusDevice) -> None:
         """Initialize the flow rate sensor."""
@@ -213,6 +219,8 @@ class PhynCurrentFlowRateSensor(PhynEntity, SensorEntity):
     @property
     def native_value(self) -> float | None:
         """Return the current flow rate."""
+        if (local := self.local_value) is not None:
+            return round(local, 1)
         if self._device.current_flow_rate is None:
             return None
         rate = round(self._device.current_flow_rate, 1)
@@ -249,7 +257,7 @@ class PhynValve(PhynEntity, ValveEntity):
         raise NotImplementedError()
 
     @property
-    def _attr_is_closed(self) -> bool | None:
+    def is_closed(self) -> bool | None:
         """ Is the valve closed """
         if self._device.valve_open is None:
             return None
@@ -257,14 +265,14 @@ class PhynValve(PhynEntity, ValveEntity):
         return not self._device.valve_open
 
     @property
-    def _attr_is_opening(self) -> bool:
+    def is_opening(self) -> bool:
         """ Is the valve opening """
         if self._device.valve_changing and self._device._last_known_valve_state is False:
             return True
         return False
 
     @property
-    def _attr_is_closing(self) -> bool:
+    def is_closing(self) -> bool:
         """ Is the valve closing """
         if self._device.valve_changing and self._device._last_known_valve_state is True:
             return True

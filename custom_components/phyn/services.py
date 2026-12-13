@@ -1,6 +1,7 @@
 """Services for the phyn integration"""
 
 import voluptuous as vol
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.target import async_extract_referenced_entity_ids, TargetSelection
@@ -17,7 +18,11 @@ async def phyn_leak_test(service: ServiceCall):
     
     entity_id = ref.referenced.pop()
     valve = entity_registry.async_get(entity_id)
+    if valve is None or valve.device_id is None:
+        raise ServiceValidationError("Select a registered Phyn valve")
     device = device_registry.async_get(valve.device_id)
+    if device is None:
+        raise ServiceValidationError("Phyn device is unavailable")
     
     device_id = None
     extended_test = "true" if "extended" in service.data and service.data['extended'] else "false"

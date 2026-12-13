@@ -1,4 +1,6 @@
 """Config flow for phyn integration."""
+import asyncio
+
 from aiophyn import async_get_api
 from aiophyn.errors import RequestError
 from botocore.exceptions import ClientError
@@ -9,7 +11,10 @@ from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 import homeassistant.helpers.config_validation as cv
 
+from . import jnap
 from .const import (
+    CONF_LOCAL_DEVICE,
+    CONF_LOCAL_HOST,
     DOMAIN,
     LOGGER,
     ALL_ALERT_TYPES,
@@ -106,7 +111,7 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     @staticmethod
     def async_get_options_flow(config_entry):
         """Return the options flow handler."""
-        return PhynOptionsFlow(config_entry)
+        return PhynOptionsFlow()
 
     async def async_step_user(self, user_input=None):
         """Handle the initial step (credentials)."""
@@ -242,26 +247,42 @@ class CannotConnect(exceptions.HomeAssistantError):
     """Error to indicate we cannot connect."""
 
 
-class PhynOptionsFlow(config_entries.OptionsFlow):
+class PhynOptionsFlow(config_entries.OptionsFlowWithReload):
     """Handle Phyn integration options (e.g. suppressed alert types)."""
-
-    def __init__(self, config_entry: config_entries.ConfigEntry) -> None:
-        """Initialize options flow."""
-        self._config_entry = config_entry
 
     async def async_step_init(self, user_input=None):
         """Manage options."""
+        errors = {}
+        options = self.config_entry.options
+        host = options.get(CONF_LOCAL_HOST, "")
         if user_input is not None:
-            return self.async_create_entry(title="", data=user_input)
+            host = user_input.get(CONF_LOCAL_HOST, "").strip()
+            data = {CONF_EXCLUDED_ALERT_TYPES: user_input.get(CONF_EXCLUDED_ALERT_TYPES, [])}
+            if host:
+                try:
+                    host = jnap.local_address(host)
+                    async with asyncio.timeout(6):
+                        mac, _ = await jnap.identify(host)
+                    selected = self.config_entry.data.get(CONF_DEVICE_IDS, [])
+                    device_id = next((d for d in selected if jnap.normalize_mac(d) == mac), None)
+                    if device_id is None:
+                        errors[CONF_LOCAL_HOST] = "wrong_device"
+                    else:
+                        data.update({CONF_LOCAL_HOST: host, CONF_LOCAL_DEVICE: device_id})
+                except (ValueError, OSError, asyncio.IncompleteReadError, asyncio.LimitOverrunError):
+                    errors[CONF_LOCAL_HOST] = "invalid_host"
+            if not errors:
+                return self.async_create_entry(title="", data=data)
 
-        current_excluded = self._config_entry.options.get(CONF_EXCLUDED_ALERT_TYPES, [])
+        current_excluded = self.config_entry.options.get(CONF_EXCLUDED_ALERT_TYPES, [])
 
         schema = vol.Schema(
             {
+                vol.Optional(CONF_LOCAL_HOST, default=host): str,
                 vol.Optional(
                     CONF_EXCLUDED_ALERT_TYPES,
                     default=current_excluded,
                 ): cv.multi_select(ALL_ALERT_TYPES),
             }
         )
-        return self.async_show_form(step_id="init", data_schema=schema)
+        return self.async_show_form(step_id="init", data_schema=schema, errors=errors)

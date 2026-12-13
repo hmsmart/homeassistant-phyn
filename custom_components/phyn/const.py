@@ -26,5 +26,7 @@ ALL_ALERT_TYPES: dict[str, str] = {
 }
 
 CONF_EXCLUDED_ALERT_TYPES = "excluded_alert_types"
+CONF_LOCAL_HOST = "local_host"
+CONF_LOCAL_DEVICE = "local_device"
 CONF_HOME_ID = "home_id"
 CONF_DEVICE_IDS = "device_ids"

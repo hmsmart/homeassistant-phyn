@@ -2,16 +2,24 @@
 
 Home Assistant custom component for interfacing with [Phyn](https://www.phyn.com) Smart Water Assistant and Kohler H2Wise+ by Phyn.
 
-The integration's [IoT class is Cloud Polling](https://www.home-assistant.io/blog/2016/02/12/classifying-the-internet-of-things/#classifiers), meaning the Home Assistant integration with this device happens via the Phyn cloud service. As such it requires an active internet connection to see updates and make changes, and Home Assistant polls the cloud service periodically for new state.
+This fork keeps Phyn cloud controls and MQTT updates, adds optional local Phyn Plus readings, and summarizes completed water events by fixture. Setup and restart still require Phyn account access. Existing entity IDs stay in place.
 
-This integration currently provides the following capabilities:
+## Local Phyn Plus readings
 
-- Daily water usage (compatible with Energy dashboard)
-- Average water temperature, pressure, and flow (realtime not available)
-- Shutoff valve control
-- Away mode control
-- Autoshutoff control
-- Scheduled Leak Test activation control
+In **Settings → Devices & services → Phyn → Configure**, enter the reserved private IPv4 address of one selected Phyn Plus per account. Leave the field blank to disable local polling. The integration checks the model and MAC address before each read. Tested with a PP1 running 4.9.5.5. PP2 uses the same [community-documented JNAP protocol](https://github.com/rplankenhorn/ha-phyn-local/blob/main/PROTOCOL.md).
+
+Allow TCP port 80 from Home Assistant to the device only. Phyn uses an unencrypted LAN protocol with a shared login. Keep the device isolated from untrusted clients. The integration only reads device identity and telemetry. Valve commands, leak tests and settings still use Phyn's cloud service.
+
+- Every 10 seconds, local sensors report flow, temperature, pressure, normal pressure limits, cumulative gallons, offline protection settings, alert states, valve position and diagnostics. Unset states and conflicting valve readings remain unknown.
+- Existing flow, flow state, pressure and temperature sensors use fresh MQTT readings for 15 seconds per field, then use the latest successful LAN reading. If a poll fails, **Local connection** turns off, local sensors become unavailable and cloud readings continue. The cloud and local cumulative meters cover the same water. Add only one to the Energy dashboard.
+- Local polling operates independently once loaded. Reloading the entry or restarting Home Assistant needs cloud access.
+
+## Fixture history
+
+Phyn Plus and Classic query yesterday and today every five minutes using the account's cloud API. Home Assistant's time zone determines the day. Predictions may arrive after water stops. Recognized user labels and matching fixture IDs take precedence over predictions.
+
+- **Last fixture** shows the latest completed use in the window. Attributes include the source, confidence from 0 to 1, gallons, average flow in GPM, start and end times, duration in seconds and the ten most recent events. A missing or zero-confidence prediction is unclassified.
+- **Fixture usage today** sums completed events by end time. Its `gallons_by_fixture` and `event_count` attributes are recalculated every refresh so corrections replace old labels. Event totals can lag the meter. A cloud error makes only these event sensors unavailable.
 
 # Installation via HACS
 
@@ -23,7 +31,7 @@ This custom component can be integrated into [HACS](https://github.com/hacs/inte
 
 3. Click the three dots in the upper right-hand corner and select _Custom Repositories_.
 
-4. Paste "https://github.com/jordanruthe/homeassistant-phyn" into _Repository_, select "Integration" as _Category_, and click Add.
+4. Paste "https://github.com/hmsmart/homeassistant-phyn" into _Repository_, select "Integration" as _Category_, and click Add.
 
 5. Close the Custom repositories dialog after it updates with the new integration.
 

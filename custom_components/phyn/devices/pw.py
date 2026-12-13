@@ -14,7 +14,7 @@ from homeassistant.components.recorder.statistics import (
     async_add_external_statistics,
 )
 from homeassistant.helpers.update_coordinator import UpdateFailed
-from homeassistant.components.sensor import SensorDeviceClass
+from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
 from homeassistant.util import dt as dt_util, slugify
 from asyncio import timeout
 
@@ -29,7 +29,7 @@ from ..entities.base import (
 from ..entities.pw import PhynBatterySensor
 from ..const import DOMAIN, LOGGER
 
-_DEVICE_CLASS_UNIT_CLASS: dict[SensorDeviceClass, str | None] = {
+_DEVICE_CLASS_UNIT_CLASS: dict[str | None, str | None] = {
     SensorDeviceClass.TEMPERATURE: "temperature",
     SensorDeviceClass.PRESSURE: "pressure",
     SensorDeviceClass.HUMIDITY: None,
@@ -235,7 +235,7 @@ class PhynWaterSensorDevice(PhynDevice):
         hass = self._coordinator.hass
         device_slug = slugify(self._phyn_device_id)
 
-        metrics = [
+        metrics: list[tuple[str, str, SensorEntity, list[tuple[datetime, float]]]] = [
             (
                 "air_temperature",
                 "Air Temperature",

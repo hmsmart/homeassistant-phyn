@@ -10,6 +10,7 @@ import homeassistant.util.dt as dt_util
 
 from ..const import LOGGER
 from ..entities.base import (
+    PhynEntity,
     PhynAlertEvent,
     PhynAlertSensor,
     PhynDailyUsageSensor,
@@ -37,6 +38,7 @@ import time
 
 if TYPE_CHECKING:
     from ..update_coordinator import PhynDataUpdateCoordinator
+    from ..telemetry import LocalCoordinator
 
 NAME_WATER_TEMPERATURE = "Current water temperature"
 NAME_WATER_PRESSURE = "Current water pressure"
@@ -78,6 +80,8 @@ class PhynPlusDevice(PhynDevice):
         self._latest_health_test: dict[str, Any] | None = None
         self._rt_device_state: dict[str, Any] = {}
         self._state_lock: Lock = Lock()
+        self.local_coordinator: LocalCoordinator | None = None
+        self._mqtt_seen: dict[str, float] = {}
 
         self.entities = [
             PhynAlertEvent(self),
@@ -146,6 +150,15 @@ class PhynPlusDevice(PhynDevice):
     def consumption_today(self) -> float | None:
         """Return the current consumption for today in gallons."""
         return self._water_usage.get("water_consumption")
+
+    def local_reading(self, field: str):
+        """Keep immediate MQTT updates, using LAN when that field goes quiet."""
+        local = self.local_coordinator
+        if local is None or not local.last_update_success or not local.data:
+            return None
+        if self.available and time.monotonic() - self._mqtt_seen.get(field, -60) < 15:
+            return None
+        return local.data.get(field)
 
     @property
     def current_flow_rate(self) -> float | None:
@@ -399,12 +412,17 @@ class PhynPlusDevice(PhynDevice):
                         update_data.update({"pressure": data["sensor_data"]["pressure"]})
                     if "temperature" in data["sensor_data"]:
                         update_data.update({"temperature": data["sensor_data"]["temperature"]})
+                for field in ("flow", "flow_state", "pressure", "temperature"):
+                    if isinstance(update_data.get(field), dict) and update_data[field].get("v") is not None:
+                        self._mqtt_seen[field] = time.monotonic()
                 self._device_state.update(update_data)
                 self._device_state['last_updated'] = math.floor(time.time())
                 self._update_last_known_valve_state()
                 LOGGER.debug("Updating device %s Device State: %s", self._phyn_device_id, self._device_state)
 
             for entity in self.entities:
+                if not isinstance(entity, PhynEntity):
+                    continue
                 # Skip entities that aren't fully initialized yet
                 if getattr(entity, "hass", None) is None:
                     continue

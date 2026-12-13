@@ -115,7 +115,7 @@ class PhynDevice:
     @property
     def model(self) -> str:
         """Return model for device."""
-        return self._device_state.get("product_code", "")
+        return self._device_state.get("product_code", self._product_code)
 
     @property
     def rssi(self) -> float | None:
